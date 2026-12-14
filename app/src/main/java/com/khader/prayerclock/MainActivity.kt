@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.media.RingtoneManager
 import android.net.Uri
@@ -36,7 +37,6 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
-import androidx.core.location.LocationManagerCompat
 
 class MainActivity : Activity() {
 
@@ -445,12 +445,17 @@ class MainActivity : Activity() {
                 return
             }
             toast("جارٍ تحديد الموقع…")
-            LocationManagerCompat.getCurrentLocation(lm, provider, null, ContextCompat.getMainExecutor(this)) { loc ->
-                if (loc != null) {
+            @Suppress("DEPRECATION")
+            lm.requestSingleUpdate(provider, object : LocationListener {
+                override fun onLocationChanged(loc: Location) {
                     saveLoc(loc.latitude, loc.longitude)
                     toast("تم تحديد موقعك ✓")
-                } else toast("تعذر تحديد الموقع، اختر مدينة يدوياً")
-            }
+                }
+
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }, Looper.getMainLooper())
         } catch (e: Exception) {
             toast("تعذر تحديد الموقع، اختر مدينة يدوياً")
         }
@@ -461,44 +466,4 @@ class MainActivity : Activity() {
         if (requestCode == 5 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) fetchLocation()
     }
 
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data == null) return
-        if (requestCode == 11) {
-            val uri = data.data ?: return
-            try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (e: Exception) { }
-            var name = "ملف صوتي"
-            try {
-                contentResolver.query(uri, null, null, null, null)?.use { c ->
-                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0 && c.moveToFirst()) name = c.getString(idx) ?: name
-                }
-            } catch (e: Exception) { }
-            p.sp.edit().putString("soundUri", uri.toString()).putString("soundName", name).apply()
-        } else if (requestCode == 12) {
-            val uri = data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-            if (uri == null) {
-                p.sp.edit().putString("soundUri", "").putString("soundName", "").apply()
-            } else {
-                var name = "نغمة النظام"
-                try { name = RingtoneManager.getRingtone(this, uri).getTitle(this) } catch (e: Exception) { }
-                p.sp.edit().putString("soundUri", uri.toString()).putString("soundName", name).apply()
-            }
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        p.sp.registerOnSharedPreferenceChangeListener(prefListener)
-        refreshInfo()
-    }
-
-    override fun onPause() {
-        p.sp.unregisterOnSharedPreferenceChangeListener(prefListener)
-        Scheduler.scheduleNext(this)
-        super.onPause()
-    }
-}
+    @Supp
